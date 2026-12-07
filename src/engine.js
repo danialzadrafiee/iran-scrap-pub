@@ -8,7 +8,7 @@
 // فقط چیزهای جدید (اجراهای بعدی):
 //   لیست با ?sort=-date؛ بعد از ۳۰ محصول ثبت‌شده پشت‌سرهم، دسته تمام است
 //   فروشگاهی که شماره‌اش را داریم کلیک نمی‌شود
-const { q, rows, one, getSetting, init } = require('./db');
+const { q, rows, one, getSetting, setSetting, init } = require('./db');
 const { BrowserManager, CaptchaError, ShadowBanError, StopError, sleep } = require('./browser');
 const { SPEED, KNOWN_STREAK_STOP, CITY_NAME } = require('./config');
 const { log, setRun, flush } = require('./log');
@@ -243,14 +243,6 @@ async function processPending(bm, catIds = null) {
   }
 }
 
-// دسته‌هایی که در اجرای نیمه‌کاره قبلی کامل شدند (برای رد کردن)
-async function doneInLastIncompleteRun() {
-  const last = await one(`SELECT id, status FROM runs WHERE id <> $1 ORDER BY id DESC LIMIT 1`, [state.runId]);
-  if (!last || last.status === 'done') return new Set();
-  const r = await rows('SELECT category_id FROM run_categories WHERE run_id=$1 AND finished_at IS NOT NULL', [last.id]);
-  return new Set(r.map((x) => x.category_id));
-}
-
 // ---------- اجرای کامل ----------
 async function run(trigger = 'manual', onlyCats = null) {
   if (state.running) return false;
@@ -268,22 +260,34 @@ async function run(trigger = 'manual', onlyCats = null) {
     const pendingCount = (await one(`SELECT COUNT(*)::int c FROM products WHERE status='pending' AND ($1::int[] IS NULL OR category_id = ANY($1::int[]))`, [onlyCats])).c;
     if (pendingCount) { log(`ادامه از جای قبلی: ${pendingCount} محصول نیمه‌کاره`); await processPending(bm, onlyCats); }
 
-    const skip = onlyCats ? new Set() : await doneInLastIncompleteRun();
-    if (skip.size) log(`${skip.size} دسته در اجرای قبلی کامل شده بود — رد می‌شود`);
-    const cats = onlyCats
-      ? await rows('SELECT id,name FROM categories WHERE id = ANY($1::int[]) ORDER BY sort', [onlyCats])
-      : (await rows('SELECT id,name FROM categories WHERE selected ORDER BY sort')).filter((c) => !skip.has(c.id));
-    if (onlyCats) log(`فقط دسته: ${cats.map((c) => c.name).join('، ')}`);
-    state.catTotal = cats.length;
+    let cats, offset = 0, total;
+    if (onlyCats) {
+      cats = await rows('SELECT id,name FROM categories WHERE id = ANY($1::int[]) ORDER BY sort', [onlyCats]);
+      log(`فقط دسته: ${cats.map((c) => c.name).join('، ')}`);
+    } else {
+      // اسکن همه: به ترتیب جدول، از همان دسته‌ای که دفعه قبل به آن رسیده بود
+      cats = await rows('SELECT id,name FROM categories WHERE selected ORDER BY sort');
+      const cursor = +(await getSetting('scanAllCursor'));
+      const from = cats.findIndex((c) => c.id === cursor);
+      if (from > 0) {
+        log(`ادامه اسکن همه از دسته «${cats[from].name}» (${from} دسته قبلی در دور قبل انجام شده)`);
+        offset = from;
+      }
+      total = cats.length;
+      cats = cats.slice(offset);
+    }
+    state.catTotal = total || cats.length;
     for (const [i, cat] of cats.entries()) {
       if (stopping()) break;
-      Object.assign(state, { catIndex: i + 1, catName: cat.name, catId: cat.id, phase: 'پیدا کردن محصولات جدید', productTitle: '' });
+      Object.assign(state, { catIndex: offset + i + 1, catName: cat.name, catId: cat.id, phase: 'پیدا کردن محصولات جدید', productTitle: '' });
       await q('INSERT INTO run_categories (run_id, category_id, started_at) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [state.runId, cat.id, Date.now()]);
       await q('UPDATE runs SET last_category_id=$1 WHERE id=$2', [cat.id, state.runId]);
       const res = await listCategory(bm, cat, state.runId);
       await catCounts(cat.id);
       await processPending(bm, [cat.id]);
       await q('UPDATE run_categories SET finished_at=$1, seen=$2, added=$3, stop_reason=$4 WHERE run_id=$5 AND category_id=$6', [Date.now(), res.seen, res.added, res.reason, state.runId, cat.id]);
+      // نشانگر: دفعه بعد از دسته بعدی شروع شود (آخرین دسته → دور تمام شد، از اول)
+      if (!onlyCats) await setSetting('scanAllCursor', cats[i + 1]?.id ?? '');
     }
     if (stopping()) status = 'stopped';
   } catch (e) {

@@ -3,7 +3,7 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const { PORT, ROOT } = require('./src/config');
-const { q, rows, init, allSettings, setSetting, saveCategoryTree, tx } = require('./src/db');
+const { q, rows, init, allSettings, getSetting, setSetting, saveCategoryTree, tx } = require('./src/db');
 const engine = require('./src/engine');
 const proxies = require('./src/proxies');
 const leads = require('./src/leads');
@@ -19,6 +19,13 @@ app.use('/api', api);
 const h = (fn) => (req, res) => fn(req, res).catch((e) => { console.error(e); res.status(500).json({ ok: false, error: e.message }); });
 
 // ---------- وضعیت ----------
+// اسکن همه از کدام دسته ادامه می‌دهد (null = از اول)
+async function scanAllResume() {
+  const cats = await rows('SELECT id,name FROM categories WHERE selected ORDER BY sort');
+  const cur = +(await getSetting('scanAllCursor'));
+  const i = cats.findIndex((c) => c.id === cur);
+  return i > 0 ? { name: cats[i].name, index: i + 1, total: cats.length } : null;
+}
 api.get('/state', h(async (req, res) => {
   const s = engine.state;
   res.json({
@@ -27,6 +34,7 @@ api.get('/state', h(async (req, res) => {
       newShops: s.newShops, newPhones: s.newPhones, productsDone: s.productsDone, proxy: engine.currentProxy(), waiting: s.waiting, error: s.error, startedAt: s.startedAt },
     stats: await leads.stats(),
     proxies: await proxies.count(),
+    resume: await scanAllResume(),
     log: recent(+req.query.after || 0),
   });
 }));

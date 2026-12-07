@@ -93,12 +93,17 @@ function renderKpis(s) {
 
 function renderRun(s) {
   const r = s.run, st = s.stats;
-  $('#run-idle').classList.toggle('hidden', r.running);
+  const res = s.resume;
   $('#run-busy').classList.toggle('hidden', !r.running);
-  $('#btn-run').disabled = !st.selectedCats;
-  $('#run-hint').textContent = !st.selectedCats ? 'اول دسته‌ها را از جدول پایین اضافه کنید'
-    : st.pending ? `${fa(st.pending)} محصول از دفعه قبل نیمه‌کاره مانده — اول همان‌ها را تمام می‌کند`
-    : `${fa(st.selectedCats)} دسته انتخاب شده — فقط محصولات جدید بررسی می‌شوند`;
+  $('#run-card').classList.toggle('hidden', !r.running && !r.waiting && !r.error);
+  $('#btn-run').disabled = r.running || !st.selectedCats;
+  $('#btn-run').textContent = r.running ? '⏳ در حال اسکن…' : res ? `▶ ادامه اسکن همه (از دسته ${fa(res.index)})` : '🔄 اسکن همه دسته‌ها';
+  $('#run-title').textContent = r.running ? `در حال اسکن دسته ${fa(r.catIndex)} از ${fa(r.catTotal)} — «${r.catName || '…'}»`
+    : res ? `دفعه قبل تا «${res.name}» رسید — از همان‌جا ادامه می‌دهد (${fa(res.index)} از ${fa(res.total)})`
+    : 'همه دسته‌های فعال به ترتیب جدول اسکن می‌شوند';
+  $('#run-hint').textContent = r.running ? 'جزئیات پایین‌تر — برای توقف دکمه «توقف» را بزنید'
+    : !st.selectedCats ? 'اول دسته‌ها را از جدول پایین اضافه کنید'
+    : [st.pending ? `${fa(st.pending)} محصول نیمه‌کاره اول تمام می‌شود` : '', `${fa(st.selectedCats)} دسته فعال — فقط محصولات جدید بررسی می‌شوند`].filter(Boolean).join(' · ');
   if (r.running) {
     $('#r-phase').textContent = r.stopping ? 'در حال توقف… (کار فعلی تمام می‌شود)' : r.phase || 'در حال اجرا…';
     $('#r-elapsed').textContent = r.startedAt ? 'مدت: ' + dur(r.startedAt) : '';
@@ -126,7 +131,7 @@ setInterval(poll, 2000);
 
 $('#btn-run').onclick = async () => {
   const r = await post('run');
-  if (!r.ok) toast(r.error); else toast('شروع شد');
+  if (!r.ok) toast(r.error); else toast('اسکن همه شروع شد');
   poll();
 };
 $('#btn-stop').onclick = async () => { await post('stop'); toast('بعد از کار فعلی متوقف می‌شود'); poll(); };
