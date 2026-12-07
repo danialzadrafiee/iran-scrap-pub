@@ -268,10 +268,8 @@
 
       <div class="card space-y-3">
         <div class="font-semibold">آپدیت برنامه روی سرور (نسخه جدید)</div>
-        <p class="text-sm leading-7 text-slate-600">وقتی نسخه جدیدی منتشر شد، با SSH وارد سرور شوید و این سه دستور را به ترتیب بزنید. داده‌ها (لیدها، دسته‌ها، پروکسی‌ها) دست نمی‌خورند.</p>
-        <pre dir="ltr" class="text-left bg-slate-900 text-slate-100 rounded-lg p-3 text-xs leading-6">cd iran-scrap-pub
-git pull
-docker compose up -d --build</pre>
+        <p class="text-sm leading-7 text-slate-600">وقتی نسخه جدیدی منتشر شد، با SSH وارد سرور شوید و این یک دستور را بزنید. داده‌ها (لیدها، دسته‌ها، پروکسی‌ها) دست نمی‌خورند.</p>
+        <pre dir="ltr" class="text-left bg-slate-900 text-slate-100 rounded-lg p-3 text-xs leading-6">cd ~/iran-scrap-pub && git pull && docker compose up -d --build</pre>
         <ul class="space-y-1 text-sm leading-7 text-slate-600 list-disc pr-5">
           <li>اگر اسکنی در حال اجراست، اول «توقف» را بزنید (اگر نزنید هم بعد از آپدیت با «ادامه اسکن همه» از همان‌جا ادامه می‌دهد).</li>
           <li>ساخت دوباره ایمیج چند دقیقه طول می‌کشد؛ بعد صفحه را رفرش کنید (Ctrl+F5).</li>
